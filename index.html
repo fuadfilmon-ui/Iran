@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KING BINGO ROYAL - MESSI VS RONALDO EDITION</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root { --gold: #ffd700; --dark: #050505; --win: #28a745; --red: #ff3300; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--dark); color: white; margin: 0; text-align: center; overflow-x: hidden; }
+        
+        /* Messi & Ronaldo Graphics */
+        .legends-container { position: fixed; width: 100%; height: 100%; z-index: -1; display: flex; justify-content: space-between; align-items: flex-end; opacity: 0.3; pointer-events: none; }
+        .legends-container img { height: 60vh; filter: contrast(1.2); }
+
+        /* Header Stats */
+        .header { display: grid; grid-template-columns: repeat(4, 1fr); background: rgba(0,0,0,0.95); padding: 15px; border-bottom: 3px solid var(--gold); position: sticky; top: 0; z-index: 100; }
+        .header div { font-size: 10px; color: #aaa; }
+        .header span { display: block; font-size: 16px; font-weight: bold; color: var(--gold); }
+
+        .screen { display: none; padding: 15px; animation: fadeIn 0.5s; }
+        .active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Card Selection */
+        .pool-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; background: rgba(255,255,255,0.05); padding: 15px; border-radius: 15px; max-height: 200px; overflow-y: auto; margin: 15px; border: 1px solid #333; }
+        .card-btn { background: #1a1a1a; color: white; border: 1px solid #444; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .card-btn.selected { border-color: var(--gold); background: rgba(255,215,0,0.2); box-shadow: 0 0 10px var(--gold); }
+
+        /* Timer & Status */
+        .timer-box { font-size: 24px; color: var(--gold); font-weight: bold; margin: 20px 0; padding: 10px; border: 2px dashed var(--gold); border-radius: 10px; display: inline-block; }
+
+        /* Live Game Elements */
+        .rule-banner { background: var(--red); padding: 10px; font-weight: 900; font-size: 14px; margin-bottom: 10px; }
+        .ball-display { width: 80px; height: 80px; background: white; color: black; border-radius: 50%; line-height: 80px; font-size: 35px; font-weight: 900; margin: 15px auto; border: 4px solid var(--gold); box-shadow: 0 0 20px var(--gold); }
+
+        .bingo-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 12px; border: 2px solid var(--gold); width: fit-content; margin: 0 auto; }
+        .cell { width: 50px; height: 50px; background: #fff; color: #222; line-height: 50px; font-weight: bold; border-radius: 6px; font-size: 18px; }
+        .cell.marked { background: var(--win) !important; color: white !important; transform: scale(0.95); }
+
+        .btn-king { background: linear-gradient(135deg, #ff9900, #cc3300); border: none; color: white; padding: 18px; width: 90%; border-radius: 40px; font-size: 22px; font-weight: 900; cursor: pointer; margin-top: 20px; box-shadow: 0 5px 15px rgba(255,0,0,0.4); }
+
+        /* Result Modal */
+        #modal-result { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.98); z-index: 1000; flex-direction: column; justify-content: center; align-items: center; }
+    </style>
+</head>
+<body>
+    <div class="legends-container">
+        <img src="https://purepng.com/public/uploads/large/purepng.com-lionel-messisports-football-messi-lionel-messi-1701527712398jymos.png" alt="Messi">
+        <img src="https://purepng.com/public/uploads/large/purepng.com-cristiano-ronaldosports-football-cristiano-ronaldo-1701527712318lyqyo.png" alt="Ronaldo">
+    </div>
+
+    <div id="scr-select" class="screen active">
+        <div class="header">
+            <div>WALLET<span id="w-start">36.00</span></div>
+            <div>STAKE<span>10.00</span></div>
+            <div>BINGO<span>KING</span></div>
+            <div>STATUS<span>LIVE</span></div>
+        </div>
+        <h2 style="color:var(--gold); margin-top:20px;">KING BINGO ROYAL</h2>
+        <div class="pool-grid" id="card-pool"></div>
+        <div id="sel-info">ካርቴላ ይምረጡ</div>
+        <button class="btn-king" onclick="handleJoin()">JOIN GAME</button>
+    </div>
+
+    <div id="scr-wait" class="screen">
+        <h2 style="color:var(--gold);">ተጫዋቾች በመግባት ላይ...</h2>
+        <div class="timer-box" id="countdown">30</div>
+        <p>ተጫዋቾች: <span id="fake-count">1</span>/180</p>
+        <div style="font-size: 50px;">⏳</div>
+    </div>
+
+    <div id="scr-game" class="screen">
+        <div class="rule-banner" id="current-rule">ትዕዛዝ: በመጫን ላይ...</div>
+        <div class="header">
+            <div>ደራሽ<span id="pot-val">1800.00</span></div>
+            <div>ተጫዋች<span>180</span></div>
+            <div>ጥሪ<span id="call-val">0</span></div>
+            <div>WALLET<span id="w-game">26.00</span></div>
+        </div>
+        <div class="ball-display" id="active-ball">-</div>
+        <div class="bingo-grid" id="game-grid"></div>
+        <button class="btn-king" onclick="validateBingo()">BINGO!</button>
+    </div>
+
+    <div id="modal-result">
+        <h1 id="res-title" style="font-size:45px;">-</h1>
+        <p id="res-msg" style="font-size:20px;"></p>
+        <div class="bingo-grid" id="res-grid-view" style="background:white; transform:scale(0.8);"></div>
+        <button class="btn-king" style="width:200px;" onclick="location.reload()">ተመለስ</button>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        let wallet = 36.00;
+        let selectedCard = null;
+        let myNums = [];
+        let calledNums = [];
+        let isGameLive = false;
+        let pot = 1800.00;
+
+        function initPool() {
+            const pool = document.getElementById('card-pool');
+            for(let i=1; i<=200; i++) {
+                let b = document.createElement('button');
+                b.className = 'card-btn';
+                b.innerText = i;
+                b.onclick = () => {
+                    selectedCard = i;
+                    document.querySelectorAll('.card-btn').forEach(x => x.classList.remove('selected'));
+                    b.classList.add('selected');
+                    document.getElementById('sel-info').innerText = "የተመረጠ ካርቴላ #" + i;
+                    generateNums();
+                };
+                pool.appendChild(b);
+            }
+        }
+
+        function generateNums() {
+            myNums = [];
+            while(myNums.length < 25) {
+                let r = Math.floor(Math.random()*75)+1;
+                if(!myNums.includes(r)) myNums.push(r);
+            }
+            myNums[12] = '*'; // Free Space
+        }
+
+        function handleJoin() {
+            if(!selectedCard) return tg.showAlert("እባክዎ ካርቴላ ይምረጡ!");
+            wallet -= 10;
+            document.getElementById('w-start').innerText = wallet.toFixed(2);
+            document.getElementById('scr-select').classList.remove('active');
+            document.getElementById('scr-wait').classList.add('active');
+            
+            startWaitingTimer();
+        }
+
+        function startWaitingTimer() {
+            let timeLeft = 30;
+            let fakes = 1;
+            let timer = setInterval(() => {
+                timeLeft--;
+                fakes += Math.floor(Math.random()*10);
+                document.getElementById('countdown').innerText = timeLeft;
+                document.getElementById('fake-count').innerText = (fakes > 180) ? 180 : fakes;
+                
+                if(timeLeft <= 0) {
+                    clearInterval(timer);
+                    launchGame();
+                }
+            }, 1000);
+        }
+
+        function launchGame() {
+            document.getElementById('scr-wait').classList.remove('active');
+            document.getElementById('scr-game').classList.add('active');
+            document.getElementById('w-game').innerText = wallet.toFixed(2);
+
+            const rules = ["መስቀል (CROSS)", "ወደ ጎን (HORIZONTAL)", "ወደ ታች (VERTICAL)"];
+            document.getElementById('current-rule').innerText = "ትዕዛዝ: " + rules[Math.floor(Math.random()*rules.length)];
+
+            const grid = document.getElementById('game-grid');
+            grid.innerHTML = '';
+            myNums.forEach(n => grid.innerHTML += `<div class="cell" id="c-${n}">${n}</div>`);
+            if(document.getElementById('c-*')) document.getElementById('c-*').classList.add('marked');
+
+            isGameLive = true;
+            let gameInterval = setInterval(() => {
+                if(!isGameLive || calledNums.length >= 75) { clearInterval(gameInterval); return; }
+                let ball;
+                do { ball = Math.floor(Math.random()*75)+1; } while(calledNums.includes(ball));
+                calledNums.push(ball);
+                
+                document.getElementById('active-ball').innerText = ball;
+                document.getElementById('call-val').innerText = calledNums.length;
+                if(document.getElementById('c-'+ball)) document.getElementById('c-'+ball).classList.add('marked');
+
+                // Fake Winner Logic
+                if(calledNums.length > 55 && Math.random() < 0.03) {
+                    isGameLive = false;
+                    showResult("BINGO!", "ተጫዋች_" + Math.floor(Math.random()*999) + " አሸንፏል!", false);
+                }
+            }, 3500);
+        }
+
+        function validateBingo() {
+            let marked = document.querySelectorAll('#game-grid .marked').length;
+            if(marked >= 12) { // በትክክል ለዘጋ
+                isGameLive = false;
+                wallet += pot;
+                showResult("CONGRA!", "እንኳን ደስ አለዎት! " + pot + " ብር ዋሌትዎ ላይ ተደምሯል!", true);
+            } else { // በማጭበርበር ለሞከረ
+                isGameLive = false;
+                showResult("ተባረዋል!", "ያለ አግባብ ቢንጎ በማለትዎ ከጨዋታው ወጥተዋል!", false, true);
+            }
+        }
+
+        function showResult(title, msg, isWin, isCheat = false) {
+            const modal = document.getElementById('modal-result');
+            modal.style.display = 'flex';
+            document.getElementById('res-title').innerText = title;
+            document.getElementById('res-title').style.color = isWin ? 'var(--win)' : 'var(--red)';
+            document.getElementById('res-msg').innerText = msg;
+            
+            const view = document.getElementById('res-grid-view');
+            view.innerHTML = '';
+            myNums.forEach(n => {
+                let isMarked = document.getElementById('c-'+n)?.classList.contains('marked');
+                view.innerHTML += `<div class="cell ${isMarked ? 'marked' : ''}">${n}</div>`;
+            });
+        }
+
+        initPool();
+    </script>
+</body>
+</html>
